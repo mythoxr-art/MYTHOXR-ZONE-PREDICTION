@@ -1,0 +1,314 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07100b">
+<title>MYTHOXR ZONE PREDICTION V3</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07100b;color:#effff3;font-family:Arial,sans-serif}
+header{text-align:center;padding:22px;background:#102017;border-bottom:1px solid #294632}
+h1{color:#35ed85;margin:0}
+header p,.small{color:#9aafa0;font-size:12px}
+main{max-width:800px;margin:auto;padding:14px}
+.card{background:#101d14;border:1px solid #294632;border-radius:14px;padding:16px;margin:14px 0}
+h2{font-size:17px;margin-top:0}
+select,input{width:100%;padding:13px;margin:8px 0;background:#08130c;color:white;border:1px solid #294632;border-radius:8px}
+button{width:100%;padding:14px;margin-top:10px;border:0;border-radius:9px;background:#35ed85;color:#06130a;font-weight:bold}
+.secondary{background:#203729;color:white}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.map{background:#203729;color:white;border:1px solid #294632}
+.map.active{border:2px solid #35ed85;color:#35ed85}
+#preview,#annotated{width:100%;max-height:350px;object-fit:contain;border-radius:10px;margin-top:10px;display:none}
+.status{background:#08130c;padding:12px;border-radius:8px;margin-top:10px;overflow-wrap:anywhere}
+.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.metric{background:#08130c;border:1px solid #294632;padding:12px;border-radius:9px;overflow-wrap:anywhere}
+.metric span{display:block;color:#9aafa0;font-size:11px}
+.metric strong{display:block;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+<h1>MYTHOXR ZONE</h1>
+<p>FREE FIRE MAP INTELLIGENCE · VERSION 3</p>
+</header>
+<main>
+
+<section class="card">
+<h2>01 · SELECT YOUR MAP</h2>
+<div class="grid" id="maps">
+<button class="map" data-map="Bermuda">Bermuda</button>
+<button class="map" data-map="Bermuda Remastered">Bermuda Remastered</button>
+<button class="map" data-map="Purgatory">Purgatory</button>
+<button class="map" data-map="Kalahari">Kalahari</button>
+<button class="map" data-map="Alpine">Alpine</button>
+<button class="map" data-map="NeXTerra">NeXTerra</button>
+<button class="map" data-map="Solara">Solara</button>
+</div>
+<p class="small" id="mapStatus">Choose your game map.</p>
+</section>
+
+<section class="card">
+<h2>02 · UPLOAD SCREENSHOT</h2>
+<input id="image" type="file" accept="image/png,image/jpeg,image/webp">
+<img id="preview" alt="Screenshot preview">
+<p class="small">Upload a game screenshot. Maximum size: 12 MB.</p>
+<button id="scan" disabled>SCAN MAP</button>
+<button class="secondary" id="clear">CLEAR SCREENSHOT</button>
+<div class="status" id="status">Select a map and screenshot to begin.</div>
+</section>
+
+<section class="card" id="report" hidden>
+<h2>03 · ANALYSIS REPORT</h2>
+<div class="metrics">
+<div class="metric"><span>Current safe zone</span><strong id="current">Not detected</strong></div>
+<div class="metric"><span>Estimated next zone</span><strong id="next">Not estimated</strong></div>
+<div class="metric"><span>Visible player markers</span><strong id="players">Not detected</strong></div>
+<div class="metric"><span>Landing activity</span><strong id="landing">Not estimated</strong></div>
+<div class="metric"><span>Movement direction</span><strong id="movement">Not detected</strong></div>
+<div class="metric"><span>Confidence</span><strong id="confidence">Not calibrated</strong></div>
+</div>
+<div class="status"><b>Hot-drop areas</b><p id="hot">No data.</p></div>
+<div class="status"><b>Quieter areas</b><p id="quiet">No data.</p></div>
+<div class="status"><b>Explanation</b><p id="explanation">No analysis.</p></div>
+<img id="annotated" alt="Annotated screenshot">
+<button class="secondary" id="download" hidden>DOWNLOAD ANNOTATED IMAGE</button>
+<button class="secondary" id="speak">READ REPORT IN ENGLISH</button>
+</section>
+
+<section class="card">
+<h2>04 · BACKEND CONNECTION</h2>
+<p class="small">Enter your deployed FastAPI endpoint. Example: https://your-app.onrender.com/api/analyze</p>
+<input id="api" type="url" placeholder="https://your-server.onrender.com/api/analyze">
+<button class="secondary" id="saveApi">SAVE BACKEND URL</button>
+<div class="status" id="connection">Backend not configured.</div>
+</section>
+
+<section class="card">
+<h2>05 · ENGLISH VOICE</h2>
+<label><input type="checkbox" id="voice" style="width:auto"> Enable automatic English announcements</label>
+<button class="secondary" id="testVoice">TEST ENGLISH VOICE</button>
+</section>
+
+<section class="card">
+<h2>06 · RECENT SCANS</h2>
+<div id="history" class="small">No saved scans.</div>
+<button class="secondary" id="clearHistory">CLEAR HISTORY</button>
+</section>
+
+<section class="card">
+<h2>07 · PRIVACY & ACCURACY</h2>
+<p class="small">Screenshots are sent to your backend only when you press SCAN MAP. This app cannot see hidden players or game server data. Predictions are estimates and require a real analysis engine. Never put API keys in this HTML file.</p>
+<button class="secondary" id="deleteData">DELETE LOCAL DATA</button>
+</section>
+
+</main>
+<footer class="small" style="text-align:center;padding:20px">
+MYTHOXR ZONE PREDICTION · Independent fan-made companion.
+</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+let selectedMap="";
+let selectedFile=null;
+let lastResult=null;
+let annotatedUrl="";
+
+document.querySelectorAll(".map").forEach(btn=>{
+ btn.onclick=()=>{
+  document.querySelectorAll(".map").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  selectedMap=btn.dataset.map;
+  $("mapStatus").textContent=selectedMap+" selected";
+  updateScan();
+ };
+});
+
+function updateScan(){
+ $("scan").disabled=!(selectedMap&&selectedFile);
+}
+
+function status(message){
+ $("status").textContent=message;
+}
+
+$("image").onchange=()=>{
+ const file=$("image").files[0];
+ if(!file)return;
+ if(!["image/png","image/jpeg","image/webp"].includes(file.type)){
+  status("Choose a PNG, JPG or WEBP image.");
+  $("image").value="";
+  return;
+ }
+ if(file.size>12*1024*1024){
+  status("Image is too large. Maximum size is 12 MB.");
+  $("image").value="";
+  return;
+ }
+ selectedFile=file;
+ $("preview").src=URL.createObjectURL(file);
+ $("preview").style.display="block";
+ status("Screenshot ready. Press SCAN MAP when backend is configured.");
+ updateScan();
+};
+
+$("clear").onclick=()=>{
+ selectedFile=null;
+ $("image").value="";
+ $("preview").style.display="none";
+ $("report").hidden=true;
+ updateScan();
+ status("Screenshot cleared.");
+};
+
+$("saveApi").onclick=()=>{
+ try{
+  const url=new URL($("api").value.trim());
+  if(url.protocol!=="https:")throw Error();
+  localStorage.setItem("mythoxr_api",url.href);
+  $("connection").textContent="Backend URL saved.";
+ }catch(e){
+  $("connection").textContent="Enter a valid HTTPS endpoint.";
+ }
+};
+$("api").value=localStorage.getItem("mythoxr_api")||"";
+
+function missing(v){
+ return v===undefined||v===null||v===""?"Not detected":String(v);
+}
+
+$("scan").onclick=async()=>{
+ const endpoint=$("api").value.trim();
+ if(!selectedFile||!selectedMap)return;
+ try{
+  const url=new URL(endpoint);
+  if(url.protocol!=="https:")throw Error("Use an HTTPS backend URL.");
+ }catch(e){
+  status("Please save a valid HTTPS backend URL first.");
+  return;
+ }
+ $("scan").disabled=true;
+ $("scan").textContent="SCANNING...";
+ $("report").hidden=true;
+ status("Uploading screenshot for analysis...");
+ const form=new FormData();
+ form.append("image",selectedFile);
+ form.append("map_name",selectedMap);
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),45000);
+ try{
+  const response=await fetch(endpoint,{
+   method:"POST",body:form,signal:controller.signal
+  });
+  const data=await response.json();
+  if(!response.ok)throw Error(data.detail||"Server error "+response.status);
+  if(!data||typeof data!=="object")throw Error("Invalid server response");
+  lastResult=data;
+  showReport(data);
+  saveHistory(data);
+  status("Server response received.");
+ }catch(e){
+  status(e.name==="AbortError"?"Request timed out. Try again.":"Analysis failed: "+e.message+". Check backend and CORS.");
+ }finally{
+  clearTimeout(timer);
+  $("scan").textContent="SCAN MAP";
+  updateScan();
+ }
+};
+
+function showReport(d){
+ $("report").hidden=false;
+ $("current").textContent=missing(d.current_zone);
+ $("next").textContent=missing(d.next_zone);
+ $("players").textContent=missing(d.visible_player_markers);
+ $("landing").textContent=missing(d.landing_activity);
+ $("movement").textContent=missing(d.direction);
+ const c=Number(d.confidence);
+ $("confidence").textContent=Number.isFinite(c)&&d.confidence!==null&&c>=0&&c<=1?Math.round(c*100)+"%":"Not calibrated";
+ $("hot").textContent=missing(d.hot_drop_areas);
+ $("quiet").textContent=missing(d.quieter_areas);
+ $("explanation").textContent=missing(d.explanation);
+ $("annotated").style.display="none";
+ $("download").hidden=true;
+ annotatedUrl="";
+ if(d.annotated_image_base64){
+  annotatedUrl="data:image/png;base64,"+d.annotated_image_base64;
+ }else if(d.annotated_image_url){
+  try{
+   const u=new URL(d.annotated_image_url);
+   if(u.protocol==="https:")annotatedUrl=u.href;
+  }catch(e){}
+ }
+ if(annotatedUrl){
+  $("annotated").src=annotatedUrl;
+  $("annotated").style.display="block";
+  $("download").hidden=false;
+ }
+ if($("voice").checked)readReport();
+}
+
+$("download").onclick=()=>{
+ if(!annotatedUrl)return;
+ const a=document.createElement("a");
+ a.href=annotatedUrl;
+ a.download="mythoxr-analysis.png";
+ a.click();
+};
+
+function reportText(){
+ if(!lastResult)return "No analysis is available.";
+ return "Current zone: "+missing(lastResult.current_zone)+
+ ". Estimated next zone: "+missing(lastResult.next_zone)+
+ ". Visible player markers: "+missing(lastResult.visible_player_markers)+
+ ". Landing activity: "+missing(lastResult.landing_activity)+
+ ". "+missing(lastResult.explanation);
+}
+function readReport(){
+ if(!("speechSynthesis" in window)){
+  status("English voice is not supported by this browser.");
+  return;
+ }
+ speechSynthesis.cancel();
+ const s=new SpeechSynthesisUtterance(reportText());
+ s.lang="en-IN";
+ speechSynthesis.speak(s);
+}
+$("speak").onclick=readReport;
+$("testVoice").onclick=()=>{
+ if(!("speechSynthesis" in window))return;
+ speechSynthesis.cancel();
+ const s=new SpeechSynthesisUtterance("Hello! I am MythoxR, your English map assistant.");
+ s.lang="en-IN";
+ speechSynthesis.speak(s);
+};
+
+function saveHistory(d){
+ let h=JSON.parse(localStorage.getItem("mythoxr_history")||"[]");
+ h.unshift({map:selectedMap,zone:missing(d.next_zone),time:new Date().toLocaleString()});
+ h=h.slice(0,10);
+ localStorage.setItem("mythoxr_history",JSON.stringify(h));
+ renderHistory();
+}
+function renderHistory(){
+ const h=JSON.parse(localStorage.getItem("mythoxr_history")||"[]");
+ $("history").textContent=h.length?h.map(x=>x.time+" — "+x.map+" — Next zone: "+x.zone).join("\n"):"No saved scans.";
+}
+$("clearHistory").onclick=()=>{
+ localStorage.removeItem("mythoxr_history");
+ renderHistory();
+};
+$("deleteData").onclick=()=>{
+ if(confirm("Delete saved backend URL and scan history from this browser?")){
+  localStorage.removeItem("mythoxr_api");
+  localStorage.removeItem("mythoxr_history");
+  $("api").value="";
+  $("connection").textContent="Local data deleted.";
+  renderHistory();
+ }
+};
+renderHistory();
+</script>
+</body>
+</html>
